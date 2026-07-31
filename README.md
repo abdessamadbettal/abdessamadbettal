@@ -139,10 +139,7 @@ performance optimization. Remote-first, agile, and allergic to code that only wo
 
 <div align="center">
 
-<img height="165" src="https://github-readme-stats.vercel.app/api?username=abdessamadbettal&show_icons=true&hide_border=true&include_all_commits=true&count_private=true&title_color=0EA5E9&icon_color=0EA5E9&text_color=8B949E&bg_color=00000000" alt="Abdessamad Bettal's GitHub statistics" />
-<img height="165" src="https://github-readme-stats.vercel.app/api/top-langs/?username=abdessamadbettal&layout=compact&hide_border=true&langs_count=8&title_color=0EA5E9&text_color=8B949E&bg_color=00000000" alt="Most used programming languages by Abdessamad Bettal" />
 
-<br/>
 
 <img src="https://github-readme-streak-stats.herokuapp.com/?user=abdessamadbettal&hide_border=true&ring=0EA5E9&fire=0EA5E9&currStreakLabel=0EA5E9&background=00000000&stroke=30363D&sideLabels=8B949E&dates=6E7681" alt="GitHub contribution streak" />
 
