@@ -83,9 +83,15 @@ export function Hero() {
          capped at 54% so black type never lands on black dots. */
       className="grain relative flex min-h-svh flex-col justify-end overflow-hidden pt-[46vh] sm:pt-[52vh] lg:pt-28"
     >
+      {/* Exactly one screen tall, pinned to the top. The intro scatters the
+          points across the full viewport before they assemble, so the canvas
+          has to span it — but sizing it to the hero instead would make the
+          scene's world units depend on how long the copy runs. The scene
+          places the resolved portrait in the right column on desktop and the
+          upper band on mobile. */}
       <HeroCanvas
         data-hero-object
-        className="pointer-events-none absolute inset-x-0 top-[2%] h-[44vh] sm:h-[50vh] lg:inset-y-0 lg:left-auto lg:right-[-2%] lg:h-full lg:w-[48%]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-svh"
       />
 
       <div className="relative mx-auto w-full max-w-352 px-5 pb-14 sm:px-8 lg:px-12">

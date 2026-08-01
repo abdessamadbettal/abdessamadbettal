@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { useReducedMotion } from "@/lib/use-media-query";
+import { useMediaQuery, useReducedMotion } from "@/lib/use-media-query";
 
 /**
  * The portrait, rebuilt as a field of ~20k points in 3D.
@@ -30,10 +30,16 @@ const WHITE_CUTOFF = 0.88; // above this luminance a pixel is background
  */
 const DISSOLVE_FROM = 0.66;
 
+/** How much of the intro each point can be delayed by, as a fraction of it. */
+const MAX_STAGGER = 0.4;
+/** Seconds from first paint to the portrait being fully assembled. */
+const ASSEMBLE_SECONDS = 2.6;
+
 type Sampled = {
   positions: Float32Array;
   darkness: Float32Array;
   scatter: Float32Array;
+  seeds: Float32Array;
   count: number;
 };
 
@@ -63,6 +69,7 @@ function usePhotoPoints(src: string) {
         const positions: number[] = [];
         const darkness: number[] = [];
         const scatter: number[] = [];
+        const seeds: number[] = [];
 
         for (let y = 0; y < SAMPLE; y++) {
           for (let x = 0; x < SAMPLE; x++) {
@@ -91,12 +98,17 @@ function usePhotoPoints(src: string) {
               0,
             );
             darkness.push(1 - luma);
-            // Where each point flies in from during the intro.
+            // Where each point starts, as a fraction of the screen rather than
+            // fixed world units — the shader scales this by the live viewport
+            // so the opening scatter fills any display, phone to ultrawide.
             scatter.push(
-              (Math.random() - 0.5) * 14,
-              (Math.random() - 0.5) * 14,
-              (Math.random() - 0.5) * 9,
+              Math.random() - 0.5,
+              Math.random() - 0.5,
+              Math.random() - 0.5,
             );
+            // Per-point delay, so the portrait resolves out of the noise
+            // gradually instead of every dot landing on the same frame.
+            seeds.push(Math.random());
           }
         }
 
@@ -104,6 +116,7 @@ function usePhotoPoints(src: string) {
           positions: new Float32Array(positions),
           darkness: new Float32Array(darkness),
           scatter: new Float32Array(scatter),
+          seeds: new Float32Array(seeds),
           count: darkness.length,
         });
       },
@@ -129,21 +142,39 @@ const vertexShader = /* glsl */ `
   uniform float uProgress;
   uniform float uScale;
   uniform float uFit;
+  uniform vec3  uSpread;
+  uniform vec2  uOffset;
+  uniform float uStagger;
 
   attribute float aDark;
   attribute vec3  aScatter;
+  attribute float aSeed;
 
   varying float vDark;
+  varying float vSettled;
 
   void main() {
-    // Intro: points fly in from a scattered cloud and settle into the portrait.
-    // uFit shrinks the whole plane to whatever the canvas can show, so a tall
-    // narrow column never crops the shoulders off the sides.
-    vec3 pos = mix(aScatter, position, uProgress) * uFit;
+    // Per-point delay: every dot runs the same trip on its own clock, so the
+    // face emerges out of the noise instead of snapping into place at once.
+    float delay = aSeed * uStagger;
+    float t = clamp((uProgress - delay) / max(1.0 - delay, 0.001), 0.0, 1.0);
+    t = t * t * (3.0 - 2.0 * t); // smoothstep ease
 
-    // Cursor repulsion, falling off smoothly to nothing at uRadius.
+    // Start: scattered across the whole viewport. aScatter is normalised to
+    // [-0.5, 0.5], and uSpread is the live viewport, so the opening state
+    // covers the screen at any size rather than a fixed world-space box.
+    vec3 start = aScatter * uSpread;
+
+    // End: the portrait, fitted to its region and moved there. Until t hits 1
+    // the image genuinely has no place on screen — that is the point.
+    vec3 target = vec3(position.xy * uFit + uOffset, position.z);
+
+    vec3 pos = mix(start, target, t);
+
+    // Cursor repulsion, faded in with t so the drifting scatter is not also
+    // being carved at by a cursor that has nothing to push against yet.
     float dist = distance(pos.xy, uMouse);
-    float fall = 1.0 - smoothstep(0.0, uRadius, dist);
+    float fall = (1.0 - smoothstep(0.0, uRadius, dist)) * t;
     vec2  away = normalize(pos.xy - uMouse + vec2(0.0001));
     pos.xy += away * fall * uPush;
     pos.z  += fall * uPush * 1.35;
@@ -161,14 +192,18 @@ const vertexShader = /* glsl */ `
     // uSize is a diameter in *world* units and uScale converts world units to
     // device pixels at unit depth, so the halftone holds the same density
     // whether the canvas is 350px tall on a phone or 1100px on a desktop.
-    gl_PointSize = uSize * uFit * (0.22 + tone * 1.05) * uScale / -mv.z;
+    // Scattered dots are smaller, so the opening reads as dust, not static.
+    gl_PointSize =
+      uSize * uFit * (0.22 + tone * 1.05) * uScale / -mv.z * mix(0.5, 1.0, t);
 
     vDark = tone;
+    vSettled = t;
   }
 `;
 
 const fragmentShader = /* glsl */ `
   varying float vDark;
+  varying float vSettled;
 
   void main() {
     // Round the square point sprite, with a hair of edge softening.
@@ -180,16 +215,33 @@ const fragmentShader = /* glsl */ `
     // ending on a hard edge.
     alpha *= mix(0.35, 1.0, smoothstep(0.0, 0.25, vDark));
 
+    // Scattered dots stay faint. They cross the headline during the intro, and
+    // black-on-black would cost more in legibility than the effect is worth.
+    alpha *= mix(0.28, 1.0, vSettled);
+
     if (alpha < 0.01) discard;
     gl_FragColor = vec4(0.04, 0.04, 0.04, alpha);
   }
 `;
 
-function Portrait({ src, reduced }: { src: string; reduced: boolean }) {
+function Portrait({
+  src,
+  reduced,
+  wide,
+}: {
+  src: string;
+  reduced: boolean;
+  /** True once the layout puts the portrait in its own right-hand column. */
+  wide: boolean;
+}) {
   const data = usePhotoPoints(src);
   const pointsRef = useRef<THREE.Points>(null);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const { viewport } = useThree();
+
+  // Stamped on the first frame after the points exist, so the intro is timed
+  // from when it can actually be seen rather than from page load.
+  const startedAt = useRef<number | null>(null);
 
   // Pointer is read from `window`, not the canvas: the headline sits on top of
   // the scene, so canvas-level pointer events never fire over most of it.
@@ -215,6 +267,9 @@ function Portrait({ src, reduced }: { src: string; reduced: boolean }) {
       uProgress: { value: 0 },
       uScale: { value: 500 },
       uFit: { value: 1 },
+      uSpread: { value: new THREE.Vector3(12, 12, 6) },
+      uOffset: { value: new THREE.Vector2(0, 0) },
+      uStagger: { value: MAX_STAGGER },
     }),
     [],
   );
@@ -232,17 +287,49 @@ function Portrait({ src, reduced }: { src: string; reduced: boolean }) {
       (state.size.height * state.gl.getPixelRatio()) /
       (2 * Math.tan((camera.fov * Math.PI) / 360));
 
-    // Shrink to fit the visible frame, with a margin, so the widest part of
-    // the figure — the shoulders — is never cut off by a narrow canvas.
-    // u.uFit.value = Math.min(
-    //   1,
-    //   (Math.min(viewport.width, viewport.height) * 0.94) / PLANE,
-    // );
+    // Opening scatter covers the whole viewport, slightly overflowing it so
+    // dots also drift in from beyond the edges.
+    u.uSpread.value.set(viewport.width * 1.15, viewport.height * 1.15, 6);
 
-    // Settle the intro over roughly a second and a half.
-    u.uProgress.value = reduced
-      ? 1
-      : THREE.MathUtils.damp(u.uProgress.value, 1, 2.4, delta);
+    // The portrait's region: the right-hand column on a wide screen, the upper
+    // band on a narrow one. Everything below derives from this, so the layout
+    // lives in one place.
+    const region = wide
+      ? { width: viewport.width * 0.48, x: viewport.width * 0.26, y: 0 }
+      : { width: viewport.width, x: 0, y: viewport.height * 0.24 };
+
+    // Shrink to fit that region, with a margin, so the widest part of the
+    // figure — the shoulders — is never cut off.
+    const fit = Math.min(
+      1,
+      (Math.min(region.width, viewport.height) * 0.94) / PLANE,
+    );
+    u.uFit.value = fit;
+
+    // Then clamp the move into that region against the frame itself. Without
+    // this, a portrait-shaped screen wide enough to allow a large fit gets
+    // nudged far enough up that the head leaves the top of the canvas.
+    const half = (PLANE * fit) / 2;
+    const limit = (value: number, extent: number) =>
+      THREE.MathUtils.clamp(value, -(extent / 2 - half), extent / 2 - half);
+
+    u.uOffset.value.set(
+      limit(region.x, viewport.width),
+      limit(region.y, viewport.height),
+    );
+
+    // Linear progress on a real clock, so it actually reaches 1 — an
+    // exponential approach never does, and the staggered points at the end of
+    // the queue would never finish arriving.
+    if (reduced) {
+      u.uProgress.value = 1;
+    } else {
+      startedAt.current ??= state.clock.elapsedTime;
+      u.uProgress.value = Math.min(
+        1,
+        (state.clock.elapsedTime - startedAt.current) / ASSEMBLE_SECONDS,
+      );
+    }
 
     if (reduced) {
       u.uMouse.value.set(999, 999);
@@ -285,6 +372,7 @@ function Portrait({ src, reduced }: { src: string; reduced: boolean }) {
         />
         <bufferAttribute attach="attributes-aDark" args={[data.darkness, 1]} />
         <bufferAttribute attach="attributes-aScatter" args={[data.scatter, 3]} />
+        <bufferAttribute attach="attributes-aSeed" args={[data.seeds, 1]} />
       </bufferGeometry>
       <shaderMaterial
         ref={materialRef}
@@ -306,6 +394,8 @@ export default function PhotoParticles({
   className?: string;
 }) {
   const reduced = useReducedMotion();
+  // Matches the `lg` breakpoint, where the hero splits into two columns.
+  const wide = useMediaQuery("(min-width: 1024px)");
 
   return (
     <div className={className} aria-hidden="true">
@@ -316,7 +406,7 @@ export default function PhotoParticles({
         // Reduced motion gets a single static render instead of a live loop.
         frameloop={reduced ? "demand" : "always"}
       >
-        <Portrait src={src} reduced={reduced} />
+        <Portrait src={src} reduced={reduced} wide={wide} />
       </Canvas>
     </div>
   );
