@@ -1,26 +1,173 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ==========================================================================
+   Design tokens — monochrome
+   No colour anywhere. Hierarchy comes from weight, scale, and inversion:
+   the page is black on white, and the contact section flips to white on
+   black. That flip is the only "accent" the design gets.
+   ========================================================================== */
+
+@theme {
+  --color-paper: #ffffff;
+  --color-paper-2: #f4f4f4;
+  --color-ink: #0a0a0a;
+  --color-ink-2: #1c1c1c;
+  --color-muted: #6c6c6c;
+  --color-faint: #9a9a9a;
+  --color-hairline: #e4e4e4;
+  --color-hairline-invert: #2e2e2e;
+
+  /* One family in three roles. Cascadia Code throughout. */
+  --font-display: var(--font-cascadia), ui-monospace, monospace;
+  --font-sans: var(--font-cascadia), ui-monospace, monospace;
+  --font-mono: var(--font-cascadia), ui-monospace, monospace;
+
+  /* Scale is tuned for a monospace: every glyph is ~0.6em wide, so display
+     sizes run wider than a proportional face at the same px and need both a
+     lower cap and tighter tracking to stay in their column. */
+  --text-display: clamp(2.25rem, 7vw, 6.5rem);
+  --text-display--line-height: 0.95;
+  --text-display--letter-spacing: -0.055em;
+  --text-headline: clamp(1.75rem, 4.4vw, 3.5rem);
+  --text-headline--line-height: 1.06;
+  --text-headline--letter-spacing: -0.04em;
+  --text-eyebrow: 0.6875rem;
+  --text-eyebrow--line-height: 1;
+  /* Mono is already wide; less added tracking than a proportional face wants. */
+  --text-eyebrow--letter-spacing: 0.16em;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+/* ==========================================================================
+   Base
+   ========================================================================== */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    /* Lenis drives scrolling; native smooth behaviour must stay off. */
+    scroll-behavior: auto;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    /* Monospace body text needs air between lines and a light weight to stay
+       readable at paragraph length. */
+    font-weight: 300;
+    line-height: 1.75;
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+
+  ::selection {
+    background-color: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* The custom cursor replaces the native one on devices that have one. */
+  @media (hover: hover) and (pointer: fine) {
+    body[data-custom-cursor="on"],
+    body[data-custom-cursor="on"] a,
+    body[data-custom-cursor="on"] button {
+      cursor: none;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* ==========================================================================
+   Utilities
+   ========================================================================== */
+
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--text-eyebrow);
+  letter-spacing: var(--text-eyebrow--letter-spacing);
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+/* Paper tooth. Multiply, so it darkens the white rather than glowing on it. */
+@utility grain {
+  position: relative;
+  isolation: isolate;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    pointer-events: none;
+    opacity: 0.5;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+  }
+}
+
+@utility hairline-t {
+  border-top: 1px solid var(--color-hairline);
+}
+
+/* Inverted region: white on black, with its own hairline value. */
+@utility inverted {
+  background-color: var(--color-ink);
+  color: var(--color-paper);
+
+  & .eyebrow {
+    color: var(--color-faint);
+  }
+
+  & .hairline-t {
+    border-top-color: var(--color-hairline-invert);
+  }
+}
+
+/* ==========================================================================
+   Keyframes
+   ========================================================================== */
+
+@keyframes marquee-x {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* ==========================================================================
+   Reduced motion — one global off switch
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
