@@ -22,6 +22,12 @@
 
 <samp>📍 Safi, Morocco &nbsp;·&nbsp; 🌍 Open to Remote / Relocation &nbsp;·&nbsp; 🗣️ Arabic · English · French</samp>
 
+<br/><br/>
+
+<a href="https://www.abdessamad.me">
+  <img src="github/portfolio_hero.gif" alt="Abdessamad Bettal portfolio preview" width="800" />
+</a>
+
 </div>
 
 ---
