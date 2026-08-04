@@ -75,7 +75,9 @@ export function SiteHeader() {
 
         <div className="flex items-center gap-3">
           <a
-            href={`mailto:${site.email}`}
+            href={site.socials.linkedin}
+            target="_blank"
+            rel="noopener noreferrer"
             className="hidden rounded-full bg-ink px-5 py-2 font-mono text-xs uppercase tracking-[0.16em] text-paper transition-colors duration-300 hover:bg-ink-2 sm:inline-block"
           >
             Hire me
@@ -133,11 +135,13 @@ export function SiteHeader() {
             ))}
             <li className="pt-6">
               <a
-                href={`mailto:${site.email}`}
+                href={site.socials.linkedin}
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={() => setMenuOpen(false)}
                 className="inline-flex rounded-full bg-ink px-5 py-3 font-mono text-xs uppercase tracking-[0.16em] text-paper"
               >
-                {site.email}
+                Hire me
               </a>
             </li>
           </ul>

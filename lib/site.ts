@@ -26,6 +26,7 @@ export const site = {
   phoneDisplay: "+212 633 477 807",
   yearsExperience: 5,
   availability: "Open to remote roles & freelance",
+  linkedIn: "https://linkedin.com/in/abdessamadbettal",
   socials: {
     github: "https://github.com/abdessamadbettal",
     linkedin: "https://linkedin.com/in/abdessamadbettal",

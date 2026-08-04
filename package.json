@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@next/third-parties": "^16.3.0",
     "@react-three/fiber": "^9.7.0",
     "clsx": "^2.1.1",
     "gsap": "^3.15.0",

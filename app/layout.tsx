@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Cascadia_Code } from "next/font/google";
+import { GoogleAnalytics } from "@next/third-parties/google";
 import "./globals.css";
 import { site } from "@/lib/site";
 import { SmoothScroll } from "@/components/providers/smooth-scroll";
@@ -93,6 +94,7 @@ export default function RootLayout({
           <main id="main">{children}</main>
           <SiteFooter />
         </SmoothScroll>
+        <GoogleAnalytics gaId="G-0B3K5BFTM5" />
       </body>
     </html>
   );
